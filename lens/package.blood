@@ -1,0 +1,1 @@
+Package { name: "lens", src: ".", caps: [], ffi: Ffi { symbols: ["love_*"] } }

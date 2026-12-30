@@ -1,0 +1,7 @@
+namespace maths
+
+@export("twice")
+pub fn twice(n: u32) -> u32 { times(n, 2) }
+
+@export("times")
+pub fn times(n: u32, by: u32) -> u32 { n * by }

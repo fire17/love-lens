@@ -1,0 +1,1 @@
+Package { name: "maths", src: ".", caps: [], ffi: Ffi { symbols: ["twice","times"] } }

@@ -1,0 +1,14 @@
+namespace pulse
+
+priv fn decide(i: u64) -> str {
+    if i % 5 == 0 { "ring" } else { "." }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        for i in 0..20 {
+            std.sys.Stdio.eprintln(decide(i))
+            std.sys.Clock.sleep(std.time.Duration { ns: 150_000_000 })
+        }
+    }
+}

@@ -1,0 +1,119 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Love Lens · execution map</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#152f2e;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1240px;margin:auto;padding:26px 4% 65px}header,nav,.between,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.between,header{justify-content:space-between}header{padding-bottom:19px;border-bottom:1px solid #b9c2b8}b{font-weight:640}h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.045em;margin:24px 0 4px;line-height:1.2;overflow-wrap:anywhere}h2{font-size:21px;letter-spacing:-.025em;margin:8px 0}h3{font-size:14px}small,code,.mono,#status,.tag{font:12px/1.5 ui-monospace,Menlo,monospace;color:#4d6760}.tag{letter-spacing:.09em;text-transform:uppercase}header b{font-size:20px;letter-spacing:-1px}header svg{vertical-align:-6px}button,input,select{background:none;border:1px solid #b2bfb2;color:inherit;border-radius:7px;padding:9px 12px;font:inherit;max-width:100%}button,select{cursor:pointer}button:hover{background:#deebdf}button:focus-visible,input:focus-visible{outline:3px solid #f39677}.go{background:#c1ed78;border-color:transparent;color:#132e1e;font-weight:600}.go:hover{background:#a8d858}.panel{margin:24px 0 30px;padding:21px;background:#143e38;border-radius:12px;color:#f4f4e9}.panel small,.panel .tag{color:#bdd2c4}.panel input,.panel select{background:#254d49;color:#fff;border-color:#6b8c84}.panel label{font-size:13px;color:#dae5d7}.panel input[type=number]{width:116px}#result{color:#c1ed78;font:20px ui-monospace,monospace;overflow-wrap:anywhere}#spark{width:100%;height:112px;margin-top:15px;display:block}#playhead{accent-color:#bfee6b;flex:1;min-width:70px}article{display:grid;grid-template-columns:minmax(260px,39%) minmax(0,1fr);gap:28px}#rows{max-height:420px;overflow:auto}#rows button{border:none;border-top:1px solid #d3d8ce;border-radius:0;display:flex;align-items:center;text-align:left;gap:12px;width:100%;justify-content:space-between;padding:12px}#rows button span{overflow-wrap:anywhere}#rows button strong{flex-shrink:0}#rows button[aria-pressed=true]{background:#dce9d6;border-left:3px solid #216559}#query{width:100%;margin:6px 0 15px}#focus{padding:21px 23px;background:#eaece3;border-radius:10px;overflow-wrap:anywhere}#focus h2{margin:0}#focus nav{margin:12px 0}#focus button{background:#faf9f4;text-align:left}#focus button:hover{background:#c1ed78}#focus p,footer{font-size:14px;color:#48635c}#wasm{margin:18px 0}footer{margin-top:26px;border-top:1px solid #b9c2b8;padding:18px 0}[hidden]{display:none!important}@media(max-width:680px){article{display:flex;flex-direction:column}#rows{max-height:215px}.panel{padding:15px}}
+</style></head><body><main>
+<header><b><svg width="30" height="28" viewBox="0 0 30 28" fill="none" stroke="#247260" stroke-width="2.7" stroke-linecap="round"><path d="M15 23C-8 9 8 -2 15 7C22 -2 38 9 15 23Z"/><path d="M1 14h8l3-4 4 8 3-5h9"/></svg> Love Lens</b><span id="status"></span></header>
+<h1 id="title"></h1><span class="mono" id="summary"></span>
+<section class="panel"><div class="between"><span id="unit" class="tag"></span><small id="counter"></small></div>
+<div id="wasm" hidden><form id="call" class="line"><select id="fn" aria-label="Function"></select><span class="line" id="args"></span><button class="go">Run</button><output id="result"></output></form></div>
+<svg id="spark" viewBox="0 0 1024 112" preserveAspectRatio="none" aria-label="Counter deltas across this run"></svg>
+<div class="line"><button type="button" id="follow">Follow</button><input type="range" id="playhead" min="0" max="0" value="0" aria-label="History"><small id="at"></small></div></section>
+<article><section><div class="between"><b>Functions</b><small id="shown"></small></div><input type="search" id="query" placeholder="Filter name or source file" aria-label="Filter functions"><div id="rows"></div></section>
+<section id="focus"></section></article><footer id="note"></footer>
+</main><script>
+/*RUNTIME*/
+const data=/*DATA*/,m=data.map,wasm=data.mode==='wasm',proc=data.mode==='process',q=id=>document.getElementById(id)
+const fmt=n=>n.toLocaleString('en-US'),short=u=>u?.name?.split('.').at(-1)??''
+let active=0,follow=true,watch,started=performance.now(),units=m.units,exportIds=new Map()
+const mk=(tag,val,cls='')=>{const n=document.createElement(tag);n.textContent=val;n.className=cls;return n}
+q('title').textContent=m.entry||'Love program'
+q('unit').textContent=wasm?'Calls across the Wasm boundary':'Profile counter increments'
+q('note').textContent=wasm?'The host wraps callable exports. Internal calls are shown as compiler links. Counts only include calls from this page. Run trusted, import-free numeric modules here. ABI argument types come from your source.':'The compiler supplies static links before optimization. Heights show changes between samples. These are block counters. Inlining may move activity to a caller. A dash means no separate measurement was recorded. History holds up to 240 samples.'
+if(proc){
+ q('unit').textContent='Resident memory and CPU'
+ q('spark').setAttribute('aria-label','Resident memory history in KiB')
+ q('note').textContent='macOS process samples are collected while this page is visible. CPU is the operating system estimate. Compiler links describe possible calls. Use love live for per-block activity.'
+}
+if(wasm){
+ const raw=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(data.module),c=>c.charCodeAt(0))),{}).exports
+ raw.__wasm_call_ctors?.()
+ watch=observeInstance(raw);watch.precision(true)
+ units=units.slice()
+ for(const name of watch.names){
+  const candidates=units.flatMap((u,i)=>short(u)===name?[i]:[])
+  const id=candidates.length===1?candidates[0]:units.push({name,file:'Wasm export',calls:[]})-1
+  exportIds.set(name,id)
+  q('fn').append(new Option(name,name))
+ }
+ q('wasm').hidden=false
+ function inputs(){
+  const name=q('fn').value
+  q('args').replaceChildren()
+  if(!name){q('result').textContent='No callable exports';return}
+  active=exportIds.get(name)
+  for(let i=0;i<raw[name].length;i++){
+   const field=mk('input','');field.type='number';field.required=true;field.step='any';field.value=String(2+i);field.setAttribute('aria-label','Argument '+(i+1));q('args').append(field)
+  }
+ }
+ inputs()
+ q('fn').onchange=()=>{inputs();q('result').textContent='';draw()}
+ q('call').onsubmit=e=>{
+  e.preventDefault()
+  const name=q('fn').value,nums=[...q('args').children].map(e=>e.valueAsNumber)
+  try{q('result').textContent='→ '+String(watch.api[name](...nums))}
+  catch(e){q('result').textContent=e.message}
+  const counts={},timing={}
+  watch.names.forEach((k,i)=>{counts[exportIds.get(k)]=watch.stats[3*i+1];timing[exportIds.get(k)]=watch.stats[3*i+2]})
+  data.samples.push({ms:Math.round(performance.now()-started),counts,timing})
+  if(data.samples.length>240)data.samples.shift()
+  active=exportIds.get(name);follow=true;draw()
+ }
+}
+const incoming=units.map(()=>[])
+units.forEach((u,i)=>{for(const j of new Set(u.calls))incoming[j]?.push(i)})
+if(!wasm)active=Number(Object.keys(data.samples.at(-1)?.counts||{})[0]||0)
+q('summary').textContent=[m.target,fmt(m.units.length)+' compiled functions',fmt(incoming.reduce((a,b)=>a+b.length,0))+' links'].join('  /  ')
+function pick(i){active=i;draw()}
+function draw(){
+ const samples=data.samples,n=samples.length,ix=follow?n-1:Math.min(n-1,+q('playhead').value)
+ q('playhead').max=Math.max(0,n-1);q('playhead').value=Math.max(0,ix)
+ q('follow').textContent=follow?'Following':'Follow';q('follow').classList.toggle('go',follow)
+ const sample=samples[ix],counts=sample?.counts||{},total=s=>Object.values(s?.counts||{}).reduce((a,b)=>a+b,0)
+ if(data.live&&!wasm&&n>0&&active===0&&!counts[0])active=Number(Object.keys(counts)[0]||0)
+ q('status').textContent=wasm?'Wasm · local sandbox':(data.done?'Recorded · exit '+data.exit:'Live · native')+(data.misses?' · missed '+data.misses:'')
+ q('at').textContent=sample?(sample.ms/1000).toFixed(2)+' s':'Waiting'
+ q('counter').textContent=fmt(total(sample))+' total  /  '+n+' samples'
+ const deltas=samples.map((s,i)=>Math.max(0,total(s)-(i||n<240?total(samples[i-1]):total(s))))
+ if(proc&&sample){
+  q('status').textContent='Live · native process'
+  q('counter').textContent=(sample.rss/1024).toFixed(2)+' MiB RSS  /  '+sample.cpu+'% CPU'
+  for(let i=0;i<samples.length;i++)deltas[i]=samples[i].rss
+ }
+ const peak=Math.max(1,...deltas),width=1024/Math.max(16,n)
+ q('spark').innerHTML='<path d="M0 107H1024 M0 55H1024 M0 3H1024" stroke="#376058"/>'+deltas.map((d,i)=>{const h=d/peak*100;return '<rect x="'+(width*i+1)+'" y="'+(107-h)+'" width="'+(width*.83)+'" height="'+h+'" rx="1" fill="'+(i===ix?'#cbf87c':'#75b79a')+'"><title>'+(proc?d+' KiB':'+'+d)+'</title></rect>'}).join('')
+ const filter=q('query').value.trim().toLowerCase()
+ const ids=units.map((_,i)=>i).filter(i=>(units[i].name+' '+units[i].file).toLowerCase().includes(filter)).sort((a,b)=>(counts[b]||0)-(counts[a]||0))
+ q('shown').textContent=ids.length>200?'First 200 of '+fmt(ids.length):fmt(ids.length)+' visible'
+ const rows=q('rows'),scroll=rows.scrollTop;rows.replaceChildren()
+ for(const i of ids.slice(0,200)){const u=units[i],b=mk('button','')
+  const d=(counts[i]||0)-(samples[ix-1]?.counts[i]||0)
+  b.append(mk('span',u.name),mk('strong',counts[i]===undefined?'–':fmt(counts[i])+(ix>0&&d>0?'  +'+fmt(d):'')))
+  b.setAttribute('aria-pressed',i===active);b.onclick=()=>pick(i);rows.append(b)}
+ rows.scrollTop=scroll
+ const u=units[active],f=q('focus');f.replaceChildren()
+ if(!u){f.textContent='No application functions in this build.';return}
+ f.append(mk('div','Selected function','tag'),mk('h2',u.name),mk('code',(u.file||'No source location')+(u.line?' · line '+u.line:'')))
+ const c=counts[active],time=sample?.timing?.[active]
+ f.append(mk('p',proc?'Compiler call graph':c===undefined?'No separate measurement':fmt(c)+(wasm?' attempted calls':' counter increments')+(time!==undefined?' · '+time.toFixed(3)+' ms cumulative':'')))
+ for(const [title,js] of [['Called by',incoming[active]],['Calls',[...new Set(u.calls)]]]){
+  const box=mk('nav','')
+  f.append(mk('h3',title+'  ·  '+js.length),box)
+  for(const j of js.slice(0,80)){const b=mk('button',units[j]?.name||'?');b.onclick=()=>pick(j);box.append(b)}
+  if(!js.length)box.append(mk('small','No linked application functions'))
+ }
+}
+q('playhead').oninput=()=>{follow=false;draw()}
+q('follow').onclick=()=>{follow=true;draw()}
+q('query').oninput=draw
+draw()
+async function poll(){if(data.done||!data.live)return
+ if(document.hidden){setTimeout(poll,1000);return}
+ try{const updates=await (await fetch('/samples',{cache:'no-store'})).json()
+ const prior=data.samples[+q('playhead').value]?.ms
+ Object.assign(data,updates)
+ if(!follow&&prior!==undefined)q('playhead').value=Math.max(0,data.samples.findIndex(s=>s.ms===prior))
+ draw();if(!data.done)setTimeout(poll,400)}
+ catch{q('status').textContent='Disconnected · last sample shown'}}
+poll()
+</script></body></html>
